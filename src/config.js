@@ -74,6 +74,11 @@ export const DEFAULTS = {
     avatar: { show: true, size: 26 },
     // ---- 消息开关 ----
     show: { comment: true, enter: true, follow: true, like: true, gift: false },
+    // ---- 点赞合并 ----
+    // 观众点赞是连击式的，一次能刷出几十上百条。攒够 likeStep 个发一条
+    // 「某某 点了赞 ×20」，避免点赞把弹幕挤出画面。0 = 每条都显示（不推荐）
+    likeStep: 20,
+    likeFlushMs: 2500,
     // ---- 文案 ----
     text: {
       enter: '来了',

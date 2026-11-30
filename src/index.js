@@ -24,7 +24,12 @@ const cfg = loadConfig();
 
 bus.setFilters(() => {
   const c = loadConfig();
-  return { ...c.overlay.filter, show: c.overlay.show };
+  return {
+    ...c.overlay.filter,
+    show: c.overlay.show,
+    likeStep: c.overlay.likeStep,
+    likeFlushMs: c.overlay.likeFlushMs,
+  };
 });
 
 const manager = new SourceManager(bus);

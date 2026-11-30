@@ -181,7 +181,12 @@ export function startServer(manager) {
   // 过滤器每次都从当前配置读，这样「恢复默认」也能立刻生效（以前用闭包捕获，复位后会失效）
   bus.setFilters(() => {
     const c = loadConfig();
-    return { ...c.overlay.filter, show: c.overlay.show };
+    return {
+      ...c.overlay.filter,
+      show: c.overlay.show,
+      likeStep: c.overlay.likeStep,
+      likeFlushMs: c.overlay.likeFlushMs,
+    };
   });
 
   /** 只接受已知分区的对象，挡住 {"tts":"x"} 这类会把配置写坏的请求 */

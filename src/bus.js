@@ -56,6 +56,8 @@ class Bus extends EventEmitter {
     this._seen = new Set();
     this._userLast = new Map();
     this._secondBucket = { second: 0, count: 0 };
+    /** 点赞合并的累加器（见 _addLike） */
+    this._like = { pending: 0, name: '', avatar: '', timer: null, lastFlush: 0 };
     this.filters = () => ({
       blockKeywords: [],
       blockUsers: [],
@@ -87,6 +89,18 @@ class Bus extends EventEmitter {
       }
     }
 
+    const f = this.filters() || {};
+    const step = Number(f.likeStep) || 0;
+    if (event.kind === 'like' && step > 0) {
+      this._addLike(event, step, Number(f.likeFlushMs) || 2500);
+      return true;
+    }
+
+    this._emit(event);
+    return true;
+  }
+
+  _emit(event) {
     this.recent.push(event);
     if (this.recent.length > this.recentLimit) this.recent.shift();
 
@@ -94,7 +108,65 @@ class Bus extends EventEmitter {
     this.stats.byKind[event.kind] = (this.stats.byKind[event.kind] || 0) + 1;
 
     this.emit('event', event);
-    return true;
+  }
+
+  /**
+   * 点赞合并：一小批点赞攒成一条「某某 点了赞 ×20」。
+   *
+   * 观众的点赞是连击式的，一次能刷出几十上百条消息。全放出去会：
+   *   - 把正在滚的弹幕挤出可视区（列表只留 maxItems 行）
+   *   - 弹幕层每秒插十几行，动画和语音都跟着卡
+   * 所以按 step 攒够一批再发一条；就算一直攒不够，等 flushMs 也发一条，
+   * 免得零星点赞永远不显示。
+   */
+  _addLike(event, step, flushMs) {
+    const like = this._like;
+    like.pending += Number(event.count) || 1;
+    const name = event.user?.name;
+    if (name && name !== '匿名用户') {
+      like.name = name;
+      if (event.user.avatar) like.avatar = event.user.avatar;
+    }
+
+    if (like.pending >= step) {
+      // 够一批了。但两条合并弹幕之间至少隔 800ms，避免瞬间刷出十几行
+      const wait = 800 - (Date.now() - like.lastFlush);
+      if (wait <= 0) {
+        this._flushLikes();
+        return;
+      }
+      if (!like.timer) {
+        like.timer = setTimeout(() => this._flushLikes(), wait);
+        like.timer.unref?.();
+      }
+      return;
+    }
+
+    if (!like.timer) {
+      like.timer = setTimeout(() => this._flushLikes(), flushMs);
+      like.timer.unref?.();
+    }
+  }
+
+  _flushLikes() {
+    const like = this._like;
+    if (like.timer) {
+      clearTimeout(like.timer);
+      like.timer = null;
+    }
+    const count = like.pending;
+    like.pending = 0;
+    if (count <= 0) return;
+
+    like.lastFlush = Date.now();
+    this._emit(
+      makeEvent({
+        kind: 'like',
+        ts: Date.now(),
+        user: { name: like.name || '观众', avatar: like.avatar || '' },
+        count,
+      }),
+    );
   }
 
   _passFilters(e) {
@@ -158,6 +230,8 @@ class Bus extends EventEmitter {
     this._seen.clear();
     this._userLast.clear();
     this._secondBucket = { second: 0, count: 0 };
+    if (this._like.timer) clearTimeout(this._like.timer);
+    this._like = { pending: 0, name: '', avatar: '', timer: null, lastFlush: 0 };
   }
 }
 

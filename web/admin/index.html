@@ -451,6 +451,23 @@
           </div>
 
           <div class="card">
+            <h2>点赞合并</h2>
+            <p class="hint">
+              观众点赞是连击式的，一条一条画会瞬间刷满屏、把弹幕挤出去。攒够下面这个数量再画一条「某某 点了赞 ×20」。
+            </p>
+            <div class="grid">
+              <div class="field">
+                <label>多少赞合并成一条（0 = 每条都显示）</label>
+                <input type="number" min="0" max="500" data-path="overlay.likeStep" />
+              </div>
+              <div class="field">
+                <label>赞不够也最多等多久（毫秒）</label>
+                <input type="number" min="0" max="60000" data-path="overlay.likeFlushMs" />
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
             <h2>事件文案</h2>
             <p class="hint">比如把「关注了主播」改成「新朋友关注」，会立刻反映到画面上。</p>
             <div class="grid">

@@ -135,10 +135,14 @@ class Tts extends EventEmitter {
     const body = cleanText(event.text, this.cfg.maxChars);
     if (!body) return;
 
-    if (this.queue.length >= Math.max(1, Number(this.cfg.maxQueue) || 5)) {
+    // 队列满了：丢掉最旧的，留下最新的。
+    // 合成速度大概 1 句 1~3 秒，直播高峰一秒好几条，攒着旧弹幕会越念越落后，
+    // 表现出来就是「只念前面几条，后面全不念了」。宁可跳过，也别越滚越晚。
+    const cap = Math.max(1, Number(this.cfg.maxQueue) || 5);
+    while (this.queue.length >= cap) {
+      this.queue.shift();
       this.stats.skipped += 1;
       this.emit('skip', { event, queue: this.queue.length });
-      return;
     }
 
     const name = this.cfg.readNickname ? String(event.user?.name || '').trim() : '';
