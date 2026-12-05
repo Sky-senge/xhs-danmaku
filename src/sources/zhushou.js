@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events';
 import WebSocket from 'ws';
 import { isDanmakuSocket } from '../xhs/decode.js';
 import { consumeFrame } from './frames.js';
+import { SelfComments, isSendCommentUrl } from '../self.js';
 
 const APP_DIR_NAME = 'xhs-live-helper';
 const APP_EXE = 'xhs-live-helper.exe';
@@ -144,6 +145,7 @@ export class ZhushouSource extends EventEmitter {
     super();
     this.bus = bus;
     this.cfg = null;
+    this.self = new SelfComments({ bus });
     this.child = null;
     this._starting = false;
     this._closedByUs = false;
@@ -351,7 +353,22 @@ export class ZhushouSource extends EventEmitter {
         payload,
         url,
         info ? info.relevant : false,
+        (ev) => this.self.isEcho(ev),
       );
+      return;
+    }
+
+    // 主播自己发言走的是 HTTP 接口，长连接里不会回来，只能在这里截
+    if (msg.method === 'Network.requestWillBeSent') {
+      const req = msg.params?.request;
+      if (!req || req.method !== 'POST') return;
+      if (!isSendCommentUrl(req.url)) return;
+      if (this.cfg && this.cfg.captureSelf === false) return;
+      const event = this.self.capture(req.postData || '');
+      if (event) {
+        this.setStatus({ events: this.status.events + 1 });
+        this.bus.logRaw({ dir: 'self-comment', text: event.text, via: 'app' });
+      }
       return;
     }
 

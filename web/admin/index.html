@@ -323,6 +323,17 @@
               拿不准也没关系：启动后在弹出的窗口里自己点进能看见弹幕的页面，插件会自动接上<b>任何标签页</b>里的弹幕通道。
             </p>
 
+            <div class="card flat">
+              <h2>主播自己发的弹幕</h2>
+              <p class="hint">
+                观众发言是服务端推给你自己的，能旁听到；<b>你自己发的那句不会推回来</b>（推了就成自己收自己），
+                所以插件改成在「发出去的那一刻」截住它，补成一条正常弹幕。
+              </p>
+              <div class="switches">
+                <label class="switch"><input type="checkbox" data-path="source.captureSelf" /><span class="track"></span>把自己发的弹幕也显示出来</label>
+              </div>
+            </div>
+
             <div class="row-gap mode-xhs">
               <button class="btn tiny" id="btnLogin">打开登录页</button>
               <button class="btn tiny" id="btnReload">刷新中控台</button>

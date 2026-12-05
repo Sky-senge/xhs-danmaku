@@ -29,6 +29,11 @@ export const DEFAULTS = {
     appPath: '',
     /** 调试助手时用的本地 CDP 端口 */
     debugPort: 9222,
+    /**
+     * 主播自己发的弹幕也要显示：这类消息走 HTTP 接口（send_comment），
+     * 不经过弹幕长连接，所以单独截请求补一条事件。关掉就只看观众发的
+     */
+    captureSelf: true,
     autoStart: false,
     /** 关掉浏览器窗口后是否自动重连 */
     autoReconnect: true,

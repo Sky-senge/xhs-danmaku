@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core';
 import { ROOT } from '../config.js';
 import { isDanmakuSocket } from '../xhs/decode.js';
 import { consumeFrame } from './frames.js';
+import { SelfComments, isSendCommentUrl } from '../self.js';
 
 const PROFILE_DIR = path.join(ROOT, 'data', 'browser-profile');
 
@@ -43,6 +44,7 @@ export class XhsSource extends EventEmitter {
   constructor(bus) {
     super();
     this.bus = bus;
+    this.self = new SelfComments({ bus });
     this.context = null;
     this.page = null;
     this.cfg = null;
@@ -161,6 +163,22 @@ export class XhsSource extends EventEmitter {
     page.__xhsAttached = true;
 
     page.on('websocket', (ws) => this._attachSocket(ws));
+
+    // 自己在网页里发言时，那句同样只走 HTTP 接口、不会从长连接回来
+    page.on('request', (req) => {
+      try {
+        if (req.method() !== 'POST') return;
+        if (!isSendCommentUrl(req.url())) return;
+        if (this.cfg && this.cfg.captureSelf === false) return;
+        const event = this.self.capture(req.postData() || '');
+        if (event) {
+          this.setStatus({ events: this.status.events + 1 });
+          this.bus.logRaw({ dir: 'self-comment', text: event.text, via: 'web' });
+        }
+      } catch {
+        /* 请求体读不到就算了 */
+      }
+    });
     page.on('framenavigated', () => {
       if (this.page === page) this.setStatus({ pageUrl: page.url() });
     });
@@ -205,11 +223,24 @@ export class XhsSource extends EventEmitter {
         });
       }
       if (info) info.frames += 1;
+
+      // 网页端有时也把弹幕当作业务包发在同一条长连接上，顺手解一下，
+      // 同一条消息如果服务端又推回来，会被 commentId 去重掉
+      if (relevant) {
+        const text = typeof ev.payload === 'string' ? ev.payload : Buffer.from(ev.payload).toString('utf8');
+        consumeFrame({ bus: this.bus, status: this.status, setStatus: (p) => this.setStatus(p) }, text, url, relevant);
+      }
     });
 
     ws.on('framereceived', (ev) => {
       const text = typeof ev.payload === 'string' ? ev.payload : Buffer.from(ev.payload).toString('utf8');
-      consumeFrame({ bus: this.bus, status: this.status, setStatus: (p) => this.setStatus(p) }, text, url, relevant);
+      consumeFrame(
+        { bus: this.bus, status: this.status, setStatus: (p) => this.setStatus(p) },
+        text,
+        url,
+        relevant,
+        (e) => this.self.isEcho(e),
+      );
     });
 
     ws.on('close', () => {

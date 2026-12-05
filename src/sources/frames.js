@@ -9,8 +9,9 @@ import { decodeFrame } from '../xhs/decode.js';
  * @param {string} text 原始帧
  * @param {string} url  帧所属的 WebSocket 地址（只用于日志）
  * @param {boolean} relevant 这条 WS 是否疑似弹幕通道（不疑似时只处理明显带弹幕字段的帧）
+ * @param {(event: object) => boolean} [isEcho] 判定这条事件是否是自己发言的回声（是则丢弃）
  */
-export function consumeFrame(ctx, text, url, relevant = true) {
+export function consumeFrame(ctx, text, url, relevant = true, isEcho = null) {
   const { bus, status, setStatus } = ctx;
   if (!text) return;
 
@@ -31,6 +32,9 @@ export function consumeFrame(ctx, text, url, relevant = true) {
   }
 
   for (const event of out.events) {
+    // 主播自己发的弹幕已经用 HTTP 请求截下来补过一次了，
+    // 万一服务端又把同一句推回来，这里丢掉，别画两遍
+    if (isEcho && isEcho(event)) continue;
     const ok = bus.push(event);
     if (ok) setStatus({ events: status.events + 1 });
   }

@@ -208,6 +208,13 @@ main {
   padding: 18px 20px;
 }
 
+/* 卡片里的小卡片：给「主播自己发的弹幕」这类附属设置用，别和主卡片抢视觉 */
+.card.flat {
+  background: rgba(255, 255, 255, 0.02);
+  border-style: dashed;
+  padding: 14px 16px;
+}
+
 .card > h2 {
   margin: 0 0 4px;
   font-size: 14px;
