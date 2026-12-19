@@ -4,3 +4,5 @@ dist/
 shots/
 *.log
 .DS_Store
+scripts/installer/generated.iss
+build/AssemblyInfo.generated.cs

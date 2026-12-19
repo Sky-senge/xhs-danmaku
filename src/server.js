@@ -1,7 +1,10 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { Readable } from 'node:stream';
 import { WebSocketServer } from 'ws';
+import { checkForUpdate, lastUpdateResult, isKnownUpdateUrl } from './updater.js';
 import { WEB_DIR, DATA_DIR, CONFIG_FILE, loadConfig, saveConfig, resetConfig, appVersion } from './config.js';
 import { bus, makeEvent } from './bus.js';
 import { avatarFor } from './avatar.js';
@@ -68,6 +71,22 @@ function readBody(req, limit = 512 * 1024) {
     });
     req.on('error', reject);
   });
+}
+
+function openExternal(target) {
+  try {
+    const opts = { detached: true, stdio: 'ignore' };
+    if (process.platform === 'win32') {
+      // explorer.exe 打开网址 = 用系统默认浏览器打开，比 cmd start 的引号处理更稳
+      spawn('explorer.exe', [target], { ...opts, windowsHide: true }).unref();
+    } else if (process.platform === 'darwin') {
+      spawn('open', [target], opts).unref();
+    } else {
+      spawn('xdg-open', [target], opts).unref();
+    }
+  } catch {
+    /* 打不开也不影响接口返回 */
+  }
 }
 
 function serveStatic(req, res, pathname) {
@@ -242,6 +261,58 @@ export function startServer(manager, options = {}) {
 
     if (pathname === '/api/health') {
       return sendJson(res, 200, { ok: true, pid: process.pid, uptime: process.uptime(), version: appVersion() });
+    }
+
+    if (pathname === '/api/update/check' && method === 'GET') {
+      const force = url.searchParams.get('force') === '1';
+      const result = await checkForUpdate({ force });
+      return sendJson(res, 200, result);
+    }
+
+    if (pathname === '/api/update/asset' && method === 'GET') {
+      const kind = url.searchParams.get('kind') === 'portable' ? 'portable' : 'installer';
+      const info = await checkForUpdate();
+      const asset = kind === 'portable' ? info.portable : info.installer;
+      if (!asset) return sendJson(res, 404, { ok: false, error: '这个版本没有可下载的安装包' });
+      try {
+        const up = await fetch(asset.url, {
+          headers: { 'user-agent': `xhs-danmaku/${appVersion()} (update-download)` },
+          redirect: 'follow',
+          signal: AbortSignal.timeout(10 * 60 * 1000),
+        });
+        if (!up.ok || !up.body) return sendJson(res, 502, { ok: false, error: `下载安装包失败（${up.status}）` });
+        const asciiName = /^[\x20-\x7e]+$/.test(asset.name)
+          ? asset.name
+          : kind === 'portable' ? 'xhs-danmaku-portable.zip' : 'xhs-danmaku-setup.exe';
+        const headers = {
+          'content-type': 'application/octet-stream',
+          'content-disposition': `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(asset.name)}`,
+          'cache-control': 'no-store',
+        };
+        const len = up.headers.get('content-length');
+        if (len && !up.headers.get('content-encoding')) headers['content-length'] = len;
+        res.writeHead(200, headers);
+        log('info', 'update', `开始下载 ${asset.name}（${asset.size} 字节）`);
+        const stream = Readable.fromWeb(up.body);
+        stream.on('error', () => { try { res.destroy(); } catch { /* ignore */ } });
+        res.on('close', () => { try { stream.destroy(); } catch { /* ignore */ } });
+        stream.pipe(res);
+        return;
+      } catch (err) {
+        const msg = err?.name === 'TimeoutError' ? '下载超时' : err?.message || String(err);
+        log('error', 'update', `下载安装包失败：${msg}`);
+        if (!res.headersSent) return sendJson(res, 502, { ok: false, error: `下载安装包失败：${msg}` });
+        try { res.end(); } catch { /* ignore */ }
+        return;
+      }
+    }
+
+    if (pathname === '/api/update/open' && method === 'POST') {
+      const body = await readBody(req);
+      const target = String(body.url || '');
+      if (!isKnownUpdateUrl(target)) return sendJson(res, 400, { ok: false, error: '只允许打开发布页地址' });
+      openExternal(target);
+      return sendJson(res, 200, { ok: true });
     }
 
     if (pathname === '/api/logs' && method === 'GET') {

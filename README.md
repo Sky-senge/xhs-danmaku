@@ -22,6 +22,10 @@
 
 ![语音播报](docs/screenshots/voice.png)
 
+「高级 → 关于与更新」页（检测到新版本时的样子）：
+
+![关于与更新](docs/screenshots/update.png)
+
 「调试与日志」页可以下载日志包（zip），里面有日志、诊断信息和说明：
 
 ![调试与日志](docs/screenshots/logs.png)
@@ -46,6 +50,8 @@
 - **改样式即时生效**：控制台改完直接推送到 OBS 的弹幕层，不用重新添加浏览器源
 - **语音播报**：把弹幕念出来（Edge 神经网络音色，免费），声音从 OBS 浏览器源直接进直播
 - **桌面便携版**：打包成「小红书弹幕姬.exe」，自带 Node 运行时，不用装 Node，双击弹出独立控制台窗口，带自己的图标并已做代码签名（自签名证书）
+- **Windows 安装程序**：向导式 `.exe` 安装包，不需要管理员权限，默认装到当前用户的 `AppData\Local\Programs\小红书弹幕姬`，自动创建开始菜单 / 桌面快捷方式，可在「应用和功能」里卸载
+- **检查更新**：启动时自动检查 GitHub Releases 上的新版本，也可在「高级 → 关于与更新」手动检查、查看更新内容、一键下载安装包，有新版本时侧栏也会提示
 - **日志与排查**：按天记录到本地日志文件，控制台「调试与日志」页可查看、清空、一键下载日志包（zip，含诊断信息），方便把问题反馈给开发者
 
 ---
@@ -83,30 +89,64 @@ npm run mock
 
 ---
 
-## 桌面便携版
+## 安装版与便携版
 
-不想装 Node，直接用打包好的便携版：
+不想装 Node，直接用打包好的 Windows 版本。两种分发形式内容一样：
 
-1. 解压 `dist/xhs-danmaku-1.0.0-windows-x64.zip`（**解压整个文件夹**）
+### 安装程序（推荐）
+
+运行 `dist/xhs-danmaku-1.1.0-setup-x64.exe`，按向导一步步装即可：
+
+- 默认装到当前用户的 `%LOCALAPPDATA%\Programs\小红书弹幕姬`，**不需要管理员权限**，也可以在选择目录页改成别的位置
+- 自动创建开始菜单快捷方式，安装时可选「创建桌面快捷方式」；装完可以直接勾选「立即运行」
+- 卸载：Windows「设置 → 应用」里卸载「小红书弹幕姬」，或者开始菜单里的「卸载 小红书弹幕姬」
+- 卸载只删除程序文件，**不会动你的配置和日志**（它们一直保存在 `%APPDATA%\xhs-danmaku\data`）
+- 静默安装（给脚本或批量部署用）：`xhs-danmaku-1.1.0-setup-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER`
+
+装好后启动方式和下面便携版一样：运行「小红书弹幕姬」，几秒后弹出独立控制台窗口（Edge 应用模式），地址 `http://127.0.0.1:8787/admin`（端口被占用会自动换成 8788…）。关掉窗口程序仍在后台采集；想彻底退出，点控制台左下角「退出程序」。再点一次图标不会重复启动服务，只会重新打开控制台窗口。
+
+### 便携版
+
+1. 解压 `dist/xhs-danmaku-1.1.0-windows-x64.zip`（**解压整个文件夹**）
 2. 双击文件夹里的 `小红书弹幕姬.exe`
-3. 等几秒会自动弹出一个独立窗口（Edge 应用模式），那就是控制台，地址是 `http://127.0.0.1:8787/admin`（端口被占用会自动换 8788…）
+3. 等几秒会自动弹出一个独立窗口（Edge 应用模式），那就是控制台
 4. 关掉窗口程序仍在后台继续采集；想彻底退出，点控制台左下角「退出程序」（会停掉采集、断开浏览器源、结束本地服务并关闭窗口）
 5. 再次双击同一个 exe 不会重复启动服务，只会把控制台窗口再打开
 
 便携版里包含：`runtime/node.exe`（Node 运行时）、`app/`（服务端 + 弹幕层 + 新控制台）、`小红书弹幕姬.exe`（启动器）。
 配置、日志、缓存都写到 `%APPDATA%\xhs-danmaku\data`，与开发版（项目下的 `data/`）互不干扰。
 
-**签名说明**：exe 使用本次生成的自签名代码签名证书（`CN=Sky-senge (XHS Danmaku)`，SHA-256，有效期 5 年，指纹 `41052C5D5A9A1077A32FED1D53D21E09ED56A362`），已装进本机的「受信任根」和「个人」证书存储，所以本机 `Get-AuthenticodeSignature` 显示 **Valid**。自签名证书**只在本机受信任**，拷到别的电脑上 Windows 仍可能显示「未知发布者」——这是正常的，不代表文件有问题；如果要在别的电脑上消除提示，需要把证书导入那台电脑的「受信任根证书颁发机构」，或购买商业代码签名证书后重新签名。
+### 检查更新
 
-**自己重新打包**（需要本机有 Node ≥ 18 和 .NET Framework 4 的 `csc.exe`）：
+程序启动时会自动请求 GitHub Releases 的最新版本，有新版本时：
+
+- 侧栏底部会出现「发现新版本 vX.Y.Z」的小徽标（点它直接打开更新页）
+- 到「高级 → 关于与更新」可以看到新版本号、发布时间、更新说明，以及「下载安装包」「下载便携版」「打开发布页」按钮
+- 也可以随时点侧栏的「检查更新」手动检查（结果 10 分钟内缓存）
+
+说明：
+
+- 下载由本地服务流式转发（`/api/update/asset?kind=installer|portable`），下载完运行安装程序即可，会自动覆盖旧版本并保留配置与日志
+- 更新源默认是 `https://api.github.com/repos/Sky-senge/xhs-danmaku/releases/latest`，国内网络可能访问不稳定；可通过环境变量 `XHS_UPDATE_FEED` 换成镜像地址（返回 GitHub Release 相同结构即可）
+- 不发版时检查结果就是「已是最新版本」；还没有任何 Release 时显示「暂无发布版本」
+
+### 签名说明
+
+exe 使用本次生成的自签名代码签名证书（`CN=Sky-senge (XHS Danmaku)`，SHA-256，有效期 5 年，指纹 `41052C5D5A9A1077A32FED1D53D21E09ED56A362`），已装进本机的「受信任根」和「个人」证书存储，所以本机 `Get-AuthenticodeSignature` 显示 **Valid**。便携版的启动器 exe 和安装程序 exe 都已签名。自签名证书**只在本机受信任**，拷到别的电脑上 Windows 仍可能显示「未知发布者」——这是正常的，不代表文件有问题；如果要在别的电脑上消除提示，需要把证书导入那台电脑的「受信任根证书颁发机构」，或购买商业代码签名证书后重新签名。
+
+### 自己重新打包
+
+需要本机有 Node ≥ 18、.NET Framework 4 的 `csc.exe`（Windows 自带），打安装程序还需要 [Inno Setup 6](https://jrsoftware.org/isdl.php)（默认装在 `%LOCALAPPDATA%\Programs\Inno Setup 6`，或用环境变量 `ISCC` 指定 `ISCC.exe`）。
 
 ```bash
 npm install
 npm run ui:build            # 重建控制台（Vue 3 + Element Plus → web/admin）
 npm run build:portable      # 生成 dist/portable/小红书弹幕姬/ 并打 zip；有证书时自动签名
+npm run build:installer     # 先跑上一步，再编译并签名 dist/xhs-danmaku-<版本>-setup-x64.exe
+npm run build               # = ui:build + build:installer，一次全部搞定
 ```
 
-如果证书丢失，重新生成后把脚本里选择证书的条件（`subject -like '*Sky-senge*'`）对上即可。
+版本号只在 `package.json` 里改一处：启动器文件版本、便携 zip 名、安装程序文件名与「应用和功能」里显示的版本都跟着它走。如果证书丢失，重新生成后把脚本里选择证书的条件（`subject -like '*Sky-senge*'`）对上即可。
 
 ---
 
@@ -456,6 +496,9 @@ node src/index.js --auto-start  # 启动即开始采集
 | GET | `/api/logs/download` | 下载诊断日志包（zip：日志 + diagnostics.json + README） |
 | POST | `/api/logs/clear` · `/api/client-log` | 清空日志 / 前端错误上报写入日志 |
 | POST | `/api/app/quit` | 退出程序（停采集、关服务） |
+| GET | `/api/update/check` | 检查 GitHub Releases 最新版本（`?force=1` 跳过 10 分钟缓存） |
+| GET | `/api/update/asset?kind=installer\|portable` | 下载最新版本的安装程序 / 便携版（服务端流式转发） |
+| POST | `/api/update/open` | 打开发布页（`{url}`，只允许本次 release 信息里出现过的地址） |
 | POST | `/api/tts/preview` | 合成一句试听（`{text}`） |
 | GET | `/api/tts/audio/:id` | 取合成好的 mp3（弹幕层播放用，2 分钟过期） |
 | GET | `/api/tts/voices` | 内置音色列表 |
@@ -476,6 +519,7 @@ xhs-danmaku/
 │  ├─ tts.js              # 语音播报：Edge 合成、队列丢弃策略、音频缓存
 │  ├─ logger.js           # 文件日志：按天 JSON Lines、滚动切分、日志包、console 捕获
 │  ├─ zip.js              # 零依赖 zip 打包（日志包用）
+│  ├─ updater.js          # 检查更新：GitHub Releases、版本比较、10 分钟缓存
 │  ├─ self.js             # 截住主播自己发出的评论（CDP 请求体解析）
 │  ├─ sources/
 │  │  ├─ index.js         # SourceManager：mock / xhs / app 切换、自动重连
@@ -492,10 +536,12 @@ xhs-danmaku/
 │  └─ shared/themes.js    # 五套主题的默认观感（控制台和截图脚本共用一份）
 ├─ build/                 # 应用图标 icon.ico / icon.png
 ├─ scripts/
-│  ├─ launcher/Program.cs # 便携版启动器源码（编译成 小红书弹幕姬.exe，负责起服务 / 开窗口）
+│  ├─ launcher/Program.cs # 启动器源码（编译成 小红书弹幕姬.exe，负责起服务 / 开窗口）
+│  ├─ installer/          # Inno Setup 安装脚本模板 + 中文语言文件
 │  ├─ build-portable.mjs  # 一键打包便携版 + 签名 + zip
+│  ├─ build-installer.mjs # 一键打包安装程序（调用 build-portable，再 ISCC 编译 + 签名）
 │  └─ make-icon.mjs       # 生成图标（还有 shot*.mjs 等开发用截图 / 调试脚本）
-├─ dist/                  # 打包输出（便携版目录 + zip，已 gitignore）
+├─ dist/                  # 打包输出（便携版目录 + zip + 安装程序，已 gitignore）
 └─ data/                  # 运行时生成：config.json、browser-profile/、logs/
 ```
 

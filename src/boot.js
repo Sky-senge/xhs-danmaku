@@ -3,6 +3,7 @@ import { bus, KIND_LABEL } from './bus.js';
 import { SourceManager } from './sources/index.js';
 import { startServer } from './server.js';
 import { installConsoleCapture, log } from './logger.js';
+import { checkForUpdate } from './updater.js';
 
 /**
  * 启动本地服务（命令行版与 Electron 桌面版共用）。
@@ -86,6 +87,9 @@ export async function boot({ overrides = {}, autoStart = false } = {}) {
   const host = cfg.server.host === '0.0.0.0' ? '127.0.0.1' : cfg.server.host;
   const url = `http://${host}:${port}`;
   log('info', 'app', `本地服务已启动 ${url}`);
+
+  // 启动后自动检查一次更新（结果缓存 10 分钟，失败只写日志不影响启动）
+  checkForUpdate().catch(() => {});
 
   if (autoStart || cfg.source.autoStart) {
     manager.start(loadConfig()).catch((err) => {

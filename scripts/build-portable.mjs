@@ -76,9 +76,18 @@ const csc = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
 if (!fs.existsSync(csc)) throw new Error('找不到 csc.exe: ' + csc);
 const exePath = path.join(appDir, '小红书弹幕姬.exe');
 const icon = path.join(root, 'build', 'icon.ico');
+// 版本号跟 package.json 走：1.1.0 -> 1.1.0.0
+const asmVersion = (pkg.version.match(/^\d+\.\d+\.\d+/) ? pkg.version.match(/^\d+\.\d+\.\d+/)[0] : '1.0.0') + '.0';
+const asmInfoPath = path.join(root, 'build', 'AssemblyInfo.generated.cs');
+fs.mkdirSync(path.dirname(asmInfoPath), { recursive: true });
+fs.writeFileSync(
+  asmInfoPath,
+  'using System.Reflection;\n[assembly: AssemblyVersion("' + asmVersion + '")]\n[assembly: AssemblyFileVersion("' + asmVersion + '")]\n',
+  'utf8',
+);
 const args = ['/nologo', '/target:winexe', '/optimize+', '/codepage:65001', '/out:' + exePath, '/r:System.Windows.Forms.dll', '/r:System.dll', '/r:System.Core.dll'];
 if (fs.existsSync(icon)) args.push('/win32icon:' + icon);
-args.push(path.join(root, 'scripts', 'launcher', 'Program.cs'));
+args.push(path.join(root, 'scripts', 'launcher', 'Program.cs'), asmInfoPath);
 const r = execFileSync(csc, args, { encoding: 'utf8' });
 if (r.trim()) console.log(r.trim());
 console.log('launcher:', exePath, fs.statSync(exePath).size, 'bytes');
@@ -101,6 +110,11 @@ fs.writeFileSync(
     '【数据与日志】',
     '  配置、日志保存在：%APPDATA%\\xhs-danmaku\\data',
     '  控制台「调试与日志」页可以一键下载日志包（zip），发给开发者即可排查问题。',
+    '',
+    '【检查更新】',
+    '  控制台启动时会自动检查 GitHub Releases 上的新版本（需能访问 GitHub）。',
+    '  也可以到「高级 → 关于与更新」手动检查、下载安装包或打开发布页。',
+    '  安装新版本时会自动覆盖旧文件，配置和日志都会保留。',
     '',
     '【关于签名】',
     '  这个版本使用自签名证书签名（发布者：Sky-senge）。',

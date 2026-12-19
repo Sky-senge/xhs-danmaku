@@ -762,6 +762,75 @@ function connectWs() {
 }
 
 /* ------------------------------------------------------------------ */
+/* 检测更新                                                             */
+/* ------------------------------------------------------------------ */
+
+const updateInfo = ref(null);
+const updateChecking = ref(false);
+const updateDownloading = ref('');
+
+const updateStatusText = computed(() => {
+  const u = updateInfo.value;
+  if (updateChecking.value && !u) return '正在检查更新…';
+  if (!u) return '点击「检查更新」看看有没有新版本';
+  if (u.status === 'available') return `发现新版本 v${u.latest}（当前 v${u.current}）`;
+  if (u.status === 'latest') return `已是最新版本（v${u.current}）`;
+  if (u.status === 'no-release') return '还没有发布正式版本';
+  if (u.status === 'error') return u.error || '检查更新失败';
+  return '';
+});
+
+const fmtDate = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+async function checkUpdate(force = false) {
+  if (updateChecking.value) return;
+  updateChecking.value = true;
+  try {
+    const r = await api('/api/update/check' + (force ? '?force=1' : ''));
+    updateInfo.value = r;
+    if (force) {
+      if (r.status === 'available') toast(`发现新版本 v${r.latest}`, 'success');
+      else if (r.status === 'latest') toast('已是最新版本');
+      else if (r.status === 'error') toast(r.error || '检查更新失败', 'warning');
+      else toast('还没有发布正式版本');
+    }
+  } catch (err) {
+    if (force) toast(`检查更新失败：${err.message}`, 'error');
+  } finally {
+    updateChecking.value = false;
+  }
+}
+
+function downloadUpdate(kind = 'installer') {
+  const u = updateInfo.value;
+  const asset = kind === 'portable' ? u?.portable : u?.installer;
+  if (!asset) return;
+  const a = document.createElement('a');
+  a.href = `/api/update/asset?kind=${kind}`;
+  a.download = asset.name || '';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast(`开始下载 ${asset.name}，下载完成后运行安装即可`);
+}
+
+async function openReleasePage() {
+  const target = updateInfo.value?.htmlUrl || 'https://github.com/Sky-senge/xhs-danmaku/releases/latest';
+  try {
+    await api('/api/update/open', { method: 'POST', body: { url: target } });
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* 生命周期                                                             */
 /* ------------------------------------------------------------------ */
 
@@ -786,6 +855,7 @@ onMounted(async () => {
   await pollStatus();
   pollTimer = setInterval(pollStatus, 1000);
   connectWs();
+  checkUpdate(false);
 
   if (previewBox.value) {
     ro = new ResizeObserver(() => {
@@ -849,11 +919,17 @@ onBeforeUnmount(() => {
       </nav>
 
       <div class="sidebar-foot">
-        <div class="foot-version">v{{ state.version || '1.0.0' }}</div>
+        <div class="foot-version">
+          <span>v{{ state.version || '1.1.0' }}</span>
+          <button class="foot-check" type="button" @click="switchTab('advanced'); checkUpdate(true)">检查更新</button>
+        </div>
         <div class="foot-note">本地运行 · 数据不出本机</div>
         <div class="foot-ws" :class="{ on: state.wsOnline }">
           <span class="dot"></span>{{ state.wsOnline ? '实时连接正常' : '实时连接重连中…' }}
         </div>
+        <button v-if="updateInfo?.hasUpdate" class="foot-update" type="button" @click="switchTab('advanced')">
+          <span class="dot"></span>发现新版本 v{{ updateInfo.latest }}
+        </button>
         <button class="foot-quit" type="button" @click="quitApp">
           <el-icon :size="13"><SwitchButton /></el-icon>退出程序
         </button>
@@ -1186,6 +1262,36 @@ onBeforeUnmount(() => {
 
           <!-- ======================= 高级 ======================= -->
           <section v-if="state.tab === 'advanced'" class="pane" data-pane="advanced">
+            <div class="card update-card">
+              <div class="card-title-row">
+                <h2>关于与更新</h2>
+                <el-tag v-if="updateInfo?.hasUpdate" size="small" round effect="dark" type="danger">有新版本</el-tag>
+                <el-tag v-else size="small" round effect="plain" type="info">v{{ state.version || '1.1.0' }}</el-tag>
+              </div>
+              <p class="hint">控制台启动时会自动检查一次 GitHub Releases 上的新版本，也可以随时手动检查。</p>
+              <div class="update-status" :class="'is-' + (updateInfo?.status || 'idle')">
+                <el-icon v-if="updateChecking" class="is-loading"><Refresh /></el-icon>
+                <el-icon v-else-if="updateInfo?.hasUpdate"><Download /></el-icon>
+                <el-icon v-else><CircleCheckFilled /></el-icon>
+                <span class="update-status-text">{{ updateStatusText }}</span>
+                <span v-if="updateInfo?.checkedAt && !updateChecking" class="update-time">检查于 {{ fmtDate(updateInfo.checkedAt) }}</span>
+              </div>
+              <div class="action-row update-actions">
+                <el-button id="btnCheckUpdate" size="small" :loading="updateChecking" :icon="Refresh" @click="checkUpdate(true)">检查更新</el-button>
+                <el-button v-if="updateInfo?.hasUpdate && updateInfo.installer" id="btnDownloadUpdate" size="small" type="primary" :icon="Download" @click="downloadUpdate('installer')">下载安装包</el-button>
+                <el-button v-if="updateInfo?.hasUpdate && updateInfo.portable" id="btnDownloadPortable" size="small" plain :icon="Download" @click="downloadUpdate('portable')">下载便携版</el-button>
+                <el-button id="btnOpenRelease" size="small" plain @click="openReleasePage">打开发布页</el-button>
+              </div>
+              <div v-if="updateInfo?.hasUpdate && updateInfo?.notes" class="release-notes-wrap">
+                <div class="release-notes-title">
+                  <span>v{{ updateInfo.latest }} 更新内容</span>
+                  <span v-if="updateInfo.publishedAt" class="hint small" style="margin: 0">{{ fmtDate(updateInfo.publishedAt) }}</span>
+                </div>
+                <pre class="release-notes">{{ updateInfo.notes }}</pre>
+              </div>
+              <p v-if="updateInfo?.hasUpdate" class="hint small">下载完成后运行安装程序，会自动覆盖安装到原目录并保留配置与日志。</p>
+            </div>
+
             <div class="card">
               <h2>自定义 CSS</h2>
               <p class="hint">追加到弹幕层页面，可以覆盖任何样式。改错了点「恢复默认」即可。</p>

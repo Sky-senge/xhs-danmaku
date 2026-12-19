@@ -11,8 +11,7 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("小红书弹幕姬")]
 [assembly: AssemblyCompany("Sky-senge")]
 [assembly: AssemblyDescription("小红书直播弹幕 OBS 浏览器源")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+// AssemblyVersion / AssemblyFileVersion 由 build-portable.mjs 按 package.json 版本生成（见 build/AssemblyInfo.generated.cs）
 
 static class Program
 {
