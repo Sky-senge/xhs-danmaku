@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { chromium } from 'playwright-core';
-import { ROOT } from '../config.js';
+import { DATA_DIR } from '../config.js';
 import { isDanmakuSocket } from '../xhs/decode.js';
 import { consumeFrame } from './frames.js';
 import { SelfComments, isSendCommentUrl } from '../self.js';
 
-const PROFILE_DIR = path.join(ROOT, 'data', 'browser-profile');
+const PROFILE_DIR = path.join(DATA_DIR, 'browser-profile');
 
 /** 常见浏览器安装位置，免去下载 Chromium */
 const BROWSER_CANDIDATES = [

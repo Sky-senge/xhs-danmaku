@@ -2,10 +2,12 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
-import { WEB_DIR, loadConfig, saveConfig, resetConfig } from './config.js';
+import { WEB_DIR, DATA_DIR, CONFIG_FILE, loadConfig, saveConfig, resetConfig, appVersion } from './config.js';
 import { bus, makeEvent } from './bus.js';
 import { avatarFor } from './avatar.js';
 import { tts, VOICES, cleanText } from './tts.js';
+import { log, listLogs, readLogsForZip, tailLogs, clearLogs, LOG_DIR, getLogLevel } from './logger.js';
+import { createZip } from './zip.js';
 
 /** 与 web/overlay/overlay.js 里的 OVERLAY_BUILD 保持一致；不一致说明 OBS 里的页面是旧的 */
 const OVERLAY_BUILD = '2026-11-11';
@@ -90,7 +92,7 @@ function serveStatic(req, res, pathname) {
   });
 }
 
-export function startServer(manager) {
+export function startServer(manager, options = {}) {
   const cfg = loadConfig();
 
   const server = http.createServer(async (req, res) => {
@@ -103,6 +105,11 @@ export function startServer(manager) {
       } catch {
         // 畸形 URL（比如 GET /%）：直接 400，别让异常把请求挂死
         return sendJson(res, 400, { ok: false, error: 'Bad Request' });
+      }
+      if (pathname === '/api/app/quit' && req.method === 'POST') {
+        sendJson(res, 200, { ok: true });
+        if (typeof options.onQuit === 'function') setTimeout(() => options.onQuit(), 120);
+        return;
       }
       if (pathname.startsWith('/api/')) {
         return await handleApi(req, res, pathname, url, manager);
@@ -205,11 +212,96 @@ export function startServer(manager) {
     tts.configure(next.tts);
   }
 
+  function diagnostics(mgr) {
+    const live = [...wss.clients].filter((c) => c.readyState === 1);
+    return {
+      generatedAt: new Date().toISOString(),
+      app: { name: 'xhs-danmaku', version: appVersion() },
+      runtime: {
+        node: process.version,
+        electron: process.versions.electron || null,
+        chrome: process.versions.chrome || null,
+        platform: process.platform,
+        arch: process.arch,
+        pid: process.pid,
+        uptimeSec: Math.round(process.uptime()),
+      },
+      paths: { dataDir: DATA_DIR, logDir: LOG_DIR, configFile: CONFIG_FILE },
+      source: mgr?.getStatus ? mgr.getStatus() : null,
+      stats: bus.stats,
+      tts: tts.status(),
+      clients: live.map((c) => ({ kind: c.client?.kind || 'unknown', build: c.client?.build || '' })),
+      config: loadConfig(),
+      recentEvents: bus.recent.slice(-30),
+      raw: bus.rawLog.slice(-50),
+    };
+  }
+
   async function handleApi(req, res, pathname, url, mgr) {
     const method = req.method;
 
     if (pathname === '/api/health') {
-      return sendJson(res, 200, { ok: true, pid: process.pid, uptime: process.uptime() });
+      return sendJson(res, 200, { ok: true, pid: process.pid, uptime: process.uptime(), version: appVersion() });
+    }
+
+    if (pathname === '/api/logs' && method === 'GET') {
+      const files = listLogs();
+      return sendJson(res, 200, {
+        ok: true,
+        dir: LOG_DIR,
+        level: getLogLevel(),
+        totalBytes: files.reduce((n, f) => n + f.size, 0),
+        files,
+      });
+    }
+
+    if (pathname === '/api/logs/tail' && method === 'GET') {
+      const lines = Number(url.searchParams.get('lines') || 80);
+      return sendJson(res, 200, { ok: true, lines: tailLogs(lines) });
+    }
+
+    if (pathname === '/api/logs/download' && method === 'GET') {
+      const now = new Date();
+      const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+      const files = [
+        ...readLogsForZip(),
+        { name: 'diagnostics.json', data: JSON.stringify(diagnostics(mgr), null, 2), mtime: now },
+        {
+          name: 'README.txt',
+          data: [
+            '小红书弹幕姬 · 诊断日志包',
+            '',
+            `导出时间：${now.toLocaleString('zh-CN')}`,
+            'logs/ 目录里是程序运行日志（JSON Lines，一行一条，可用记事本或 VS Code 打开）。',
+            'diagnostics.json 包含版本、系统环境、当前配置与连接状态快照，方便排查问题。',
+            '把整个 zip 发给开发者即可。',
+            '',
+          ].join('\r\n'),
+          mtime: now,
+        },
+      ];
+      const buf = createZip(files);
+      log('info', 'logs', '导出诊断日志包', { files: files.length, bytes: buf.length });
+      res.writeHead(200, {
+        'content-type': 'application/zip',
+        'content-length': buf.length,
+        'content-disposition': `attachment; filename="xhs-danmaku-logs-${stamp}.zip"`,
+        'cache-control': 'no-store',
+      });
+      return res.end(buf);
+    }
+
+    if (pathname === '/api/logs/clear' && method === 'POST') {
+      clearLogs();
+      log('info', 'logs', '已清空日志文件');
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === '/api/client-log' && method === 'POST') {
+      const body = await readBody(req);
+      const level = ['warn', 'error'].includes(body.level) ? body.level : 'info';
+      log(level, `renderer:${String(body.scope || 'admin').slice(0, 24)}`, String(body.message || '').slice(0, 4000), body.stack ? { stack: String(body.stack).slice(0, 4000) } : undefined);
+      return sendJson(res, 200, { ok: true });
     }
 
     if (pathname === '/api/config' && method === 'GET') {
@@ -221,6 +313,7 @@ export function startServer(manager) {
       const next = saveConfig(sanitizePatch(patch));
       applyLive(next);
       broadcast({ type: 'config', data: next.overlay });
+      log('info', 'config', '保存配置', { sections: Object.keys(sanitizePatch(patch)) });
       return sendJson(res, 200, { ok: true, config: next });
     }
 
@@ -228,6 +321,7 @@ export function startServer(manager) {
       const next = resetConfig();
       applyLive(next);
       broadcast({ type: 'config', data: next.overlay });
+      log('info', 'config', '已恢复默认配置');
       return sendJson(res, 200, { ok: true, config: next });
     }
 
@@ -282,16 +376,19 @@ export function startServer(manager) {
     }
 
     if (pathname === '/api/start' && method === 'POST') {
+      log('info', 'api', '启动采集（/api/start）');
       const status = await mgr.start(loadConfig());
       return sendJson(res, 200, { ok: true, source: status });
     }
 
     if (pathname === '/api/stop' && method === 'POST') {
+      log('info', 'api', '停止采集（/api/stop）');
       const status = await mgr.stop();
       return sendJson(res, 200, { ok: true, source: status });
     }
 
     if (pathname === '/api/restart' && method === 'POST') {
+      log('info', 'api', '重启采集（/api/restart）');
       const status = await mgr.restart(loadConfig());
       return sendJson(res, 200, { ok: true, source: status });
     }
@@ -327,6 +424,7 @@ export function startServer(manager) {
         count: kind === 'like' ? 5 : undefined,
       });
       const ok = bus.push(event);
+      log('info', 'test', `测试事件 ${kind}`, { name, ok });
       return sendJson(res, 200, { ok, event });
     }
 
@@ -345,7 +443,8 @@ export function startServer(manager) {
 
   const { host, port } = cfg.server;
   server.listen(port, host, () => {
-    const base = `http://${host}:${port}`;
+    const actualPort = server.address()?.port || port;
+    const base = `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${actualPort}`;
     console.log('');
     console.log('  ┌─────────────────────────────────────────────┐');
     console.log('  │  小红书弹幕 · OBS 浏览器源                   │');
@@ -361,6 +460,10 @@ export function startServer(manager) {
       console.error(`端口 ${cfg.server.port} 被占用。改 data/config.json 里的 server.port，或用 --port 指定。`);
     } else {
       console.error('[server]', err);
+    }
+    if (typeof options.onError === 'function') {
+      options.onError(err);
+      return;
     }
     process.exit(1);
   });

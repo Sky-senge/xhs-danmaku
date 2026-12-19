@@ -3,9 +3,23 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-export const DATA_DIR = path.join(ROOT, 'data');
+/** 桌面版会把数据目录指到用户目录（%APPDATA%），命令行版沿用项目内 data/ */
+export const DATA_DIR = process.env.XHS_DANMAKU_DATA_DIR
+  ? path.resolve(process.env.XHS_DANMAKU_DATA_DIR)
+  : path.join(ROOT, 'data');
 export const WEB_DIR = path.join(ROOT, 'web');
 export const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
+let _pkg = null;
+export function appVersion() {
+  if (!_pkg) {
+    try {
+      _pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    } catch {
+      _pkg = { version: '0.0.0', name: 'xhs-danmaku' };
+    }
+  }
+  return _pkg.version;
+}
 
 /** 默认配置：所有可调项集中在这里，前端只管渲染 */
 export const DEFAULTS = {

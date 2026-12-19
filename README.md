@@ -12,6 +12,8 @@
 
 ## 界面预览
 
+控制台用 **Vue 3 + Element Plus** 重写了，深色主题、左侧导航、顶部状态栏。
+
 ![网页控制台](docs/screenshots/console.png)
 
 左边调样式，右边是 800×1000 等比缩放的实时预览，改完立刻推到 OBS 里的弹幕层。
@@ -19,6 +21,16 @@
 语音播报标签页：
 
 ![语音播报](docs/screenshots/voice.png)
+
+「调试与日志」页可以下载日志包（zip），里面有日志、诊断信息和说明：
+
+![调试与日志](docs/screenshots/logs.png)
+
+采集页与打包后的独立窗口（Edge 应用模式）：
+
+![采集页](docs/screenshots/source.png)
+
+![桌面版窗口](docs/screenshots/desktop.png)
 
 其余四套主题（极简描边 / 胶囊 / 霓虹 / 玻璃）和长弹幕换行效果见 [docs/screenshots/](docs/screenshots/)。
 
@@ -30,9 +42,11 @@
 - **五种主题**：气泡卡片 `bubble`、极简描边 `minimal`、胶囊 `capsule`、霓虹 `neon`、玻璃 `glass`
 - **可调样式**：字号 / 字重 / 行高 / 正文与昵称颜色 / 昵称随机取色 / 文字描边 / 阴影 / 卡片圆角与模糊 / 头像开关 / 行间距 / 最大宽度 / 边距
 - **行为**：最多显示条数、停留时长、新消息在顶部还是底部、左中右对齐、入场动画、关键词高亮、屏蔽词、屏蔽用户、长度限制、防刷屏限速
-- **网页控制台**：一键启动、登录引导、实时预览、样式所见即所得、原始帧调试
+- **网页控制台（Vue 3 + Element Plus）**：一键启动、登录引导、实时预览、样式所见即所得、原始帧调试
 - **改样式即时生效**：控制台改完直接推送到 OBS 的弹幕层，不用重新添加浏览器源
 - **语音播报**：把弹幕念出来（Edge 神经网络音色，免费），声音从 OBS 浏览器源直接进直播
+- **桌面便携版**：打包成「小红书弹幕姬.exe」，自带 Node 运行时，不用装 Node，双击弹出独立控制台窗口，带自己的图标并已做代码签名（自签名证书）
+- **日志与排查**：按天记录到本地日志文件，控制台「调试与日志」页可查看、清空、一键下载日志包（zip，含诊断信息），方便把问题反馈给开发者
 
 ---
 
@@ -66,6 +80,44 @@ Windows 上也可以直接双击 **`start.cmd`**：会自动检查依赖、启�
 ```bash
 npm run mock
 ```
+
+---
+
+## 桌面便携版
+
+不想装 Node，直接用打包好的便携版：
+
+1. 解压 `dist/xhs-danmaku-1.0.0-windows-x64.zip`（**解压整个文件夹**）
+2. 双击文件夹里的 `小红书弹幕姬.exe`
+3. 等几秒会自动弹出一个独立窗口（Edge 应用模式），那就是控制台，地址是 `http://127.0.0.1:8787/admin`（端口被占用会自动换 8788…）
+4. 关掉窗口程序仍在后台继续采集；想彻底退出，点控制台左下角「退出程序」（会停掉采集、断开浏览器源、结束本地服务并关闭窗口）
+5. 再次双击同一个 exe 不会重复启动服务，只会把控制台窗口再打开
+
+便携版里包含：`runtime/node.exe`（Node 运行时）、`app/`（服务端 + 弹幕层 + 新控制台）、`小红书弹幕姬.exe`（启动器）。
+配置、日志、缓存都写到 `%APPDATA%\xhs-danmaku\data`，与开发版（项目下的 `data/`）互不干扰。
+
+**签名说明**：exe 使用本次生成的自签名代码签名证书（`CN=Sky-senge (XHS Danmaku)`，SHA-256，有效期 5 年，指纹 `41052C5D5A9A1077A32FED1D53D21E09ED56A362`），已装进本机的「受信任根」和「个人」证书存储，所以本机 `Get-AuthenticodeSignature` 显示 **Valid**。自签名证书**只在本机受信任**，拷到别的电脑上 Windows 仍可能显示「未知发布者」——这是正常的，不代表文件有问题；如果要在别的电脑上消除提示，需要把证书导入那台电脑的「受信任根证书颁发机构」，或购买商业代码签名证书后重新签名。
+
+**自己重新打包**（需要本机有 Node ≥ 18 和 .NET Framework 4 的 `csc.exe`）：
+
+```bash
+npm install
+npm run ui:build            # 重建控制台（Vue 3 + Element Plus → web/admin）
+npm run build:portable      # 生成 dist/portable/小红书弹幕姬/ 并打 zip；有证书时自动签名
+```
+
+如果证书丢失，重新生成后把脚本里选择证书的条件（`subject -like '*Sky-senge*'`）对上即可。
+
+---
+
+## 日志与排查
+
+- 日志写在 `logs/xhs-danmaku-YYYYMMDD.log`（开发版在项目 `data/`，便携版在 `%APPDATA%\xhs-danmaku\data\`）
+- 格式是 JSON Lines，一行一条：时间、级别（info/warn/error）、作用域（app/source/console/event/raw/tts…）、消息，以及可选的附加字段；单文件超过 4MB 自动切分，只保留最近 20 个文件
+- 记录内容：启动信息（版本、Node、平台、数据目录）、采集状态变化、每条弹幕事件（类型、昵称、正文）、语音播报情况、未捕获异常、`console.*` 输出
+- 控制台「调试与日志」页：查看日志文件列表 / 最近日志、刷新、清空、**下载日志包**
+- 日志包 `xhs-danmaku-logs-<时间>.zip` 内含：`logs/` 下所有日志、`diagnostics.json`（版本、平台、配置快照、状态、最近事件、原始帧等）、`README.txt` 说明；发给开发者即可排查。注意日志里会有弹幕正文、昵称和原始帧，转发前请自行留意隐私
+- 也可设置环境变量 `XHS_LOG_LEVEL=debug|info|warn|error` 调整日志级别
 
 ---
 
@@ -200,7 +252,7 @@ Edge 的「大声朗读」音色，免费、不用注册账号，**需要联网*
 
 ## 控制台一览
 
-控制台是一个网页（<http://127.0.0.1:8787/admin>），左边六个标签页，右上角常驻「实时预览」。
+控制台是一个用 Vue 3 + Element Plus 写的网页（<http://127.0.0.1:8787/admin>），左侧导航七个标签页，顶部是状态栏和采集控制，右侧常驻「实时预览」和 OBS 浏览器源地址；左下角有「退出程序」。
 
 | 标签页 | 里面有什么 |
 | --- | --- |
@@ -210,7 +262,7 @@ Edge 的「大声朗读」音色，免费、不用注册账号，**需要联网*
 | **消息** | 显示哪几类消息（弹幕 / 进场 / 关注 / 点赞 / 礼物）、点赞合并数量、事件文案、连接状态角标 |
 | **过滤** | 屏蔽关键词、屏蔽用户、字数上下限、同一用户冷却、全局每秒上限 |
 | **高级** | 自定义 CSS、立即保存、导出 / 导入配置、恢复默认 |
-| **调试** | 原始帧面板：最近收到的 WS 帧、解析条数、未知 type，排错用 |
+| **调试与日志** | 日志与诊断：下载日志包（zip）、刷新、清空、日志文件列表；原始帧面板：最近收到的 WS 帧、解析条数、未知 type |
 
 几个顺手的点：
 
@@ -400,6 +452,10 @@ node src/index.js --auto-start  # 启动即开始采集
 | POST | `/api/login` `/api/reload` `/api/focus` | 打开登录页 / 刷新中控台 / 置前窗口 |
 | POST | `/api/test` | 注入一条测试事件（`{kind, text, name}`） |
 | GET | `/api/raw` · POST `/api/raw/clear` | 原始帧日志 / 清空 |
+| GET | `/api/logs` · `/api/logs/tail?lines=80` | 日志文件列表 / 最近若干行 |
+| GET | `/api/logs/download` | 下载诊断日志包（zip：日志 + diagnostics.json + README） |
+| POST | `/api/logs/clear` · `/api/client-log` | 清空日志 / 前端错误上报写入日志 |
+| POST | `/api/app/quit` | 退出程序（停采集、关服务） |
 | POST | `/api/tts/preview` | 合成一句试听（`{text}`） |
 | GET | `/api/tts/audio/:id` | 取合成好的 mp3（弹幕层播放用，2 分钟过期） |
 | GET | `/api/tts/voices` | 内置音色列表 |
@@ -413,10 +469,14 @@ node src/index.js --auto-start  # 启动即开始采集
 xhs-danmaku/
 ├─ src/
 │  ├─ index.js            # 入口：解析参数、起服务、优雅退出
-│  ├─ server.js           # HTTP 静态服务 + API + WebSocket 广播
-│  ├─ config.js           # 默认配置、深合并、原子读写
+│  ├─ boot.js             # 启动逻辑（命令行版 / 便携版共用）
+│  ├─ server.js           # HTTP 静态服务 + API + WebSocket 广播 + 日志接口
+│  ├─ config.js           # 默认配置、深合并、原子读写、数据目录
 │  ├─ bus.js              # 事件总线：归一化、去重、过滤、限速、环形缓冲
 │  ├─ tts.js              # 语音播报：Edge 合成、队列丢弃策略、音频缓存
+│  ├─ logger.js           # 文件日志：按天 JSON Lines、滚动切分、日志包、console 捕获
+│  ├─ zip.js              # 零依赖 zip 打包（日志包用）
+│  ├─ self.js             # 截住主播自己发出的评论（CDP 请求体解析）
 │  ├─ sources/
 │  │  ├─ index.js         # SourceManager：mock / xhs / app 切换、自动重连
 │  │  ├─ frames.js        # 两条链路共用的帧解析（帧计数 → 解码 → 入总线）
@@ -425,12 +485,18 @@ xhs-danmaku/
 │  │  └─ mock.js          # 本地假数据源
 │  └─ xhs/
 │     └─ decode.js        # 三层解包：外层帧 → base64 → customData
+├─ ui/                    # 控制台源码：Vue 3 + Element Plus（构建产物输出到 web/admin/）
 ├─ web/
 │  ├─ overlay/            # OBS 弹幕层（透明页面）
-│  ├─ admin/              # 控制台
+│  ├─ admin/              # 控制台（ui 构建出来的静态文件）
 │  └─ shared/themes.js    # 五套主题的默认观感（控制台和截图脚本共用一份）
-├─ data/                  # 运行时生成：config.json、browser-profile/
-└─ scripts/               # 开发用截图 / 布局调试脚本
+├─ build/                 # 应用图标 icon.ico / icon.png
+├─ scripts/
+│  ├─ launcher/Program.cs # 便携版启动器源码（编译成 小红书弹幕姬.exe，负责起服务 / 开窗口）
+│  ├─ build-portable.mjs  # 一键打包便携版 + 签名 + zip
+│  └─ make-icon.mjs       # 生成图标（还有 shot*.mjs 等开发用截图 / 调试脚本）
+├─ dist/                  # 打包输出（便携版目录 + zip，已 gitignore）
+└─ data/                  # 运行时生成：config.json、browser-profile/、logs/
 ```
 
 ---

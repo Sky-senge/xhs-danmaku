@@ -1,10 +1,11 @@
 {
   "name": "xhs-danmaku",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "小红书直播弹幕 / OBS 浏览器源弹幕层",
+  "description": "小红书直播弹幕 / OBS 浏览器源弹幕层（带桌面控制台）",
   "main": "src/index.js",
+  "author": "Sky-senge",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -16,6 +17,10 @@
   "scripts": {
     "start": "node src/index.js",
     "mock": "node src/index.js --mock",
+    "ui:build": "vite build ui",
+    "ui:dev": "vite ui",
+    "icon": "node scripts/make-icon.mjs",
+    "build:portable": "node scripts/build-portable.mjs",
     "shot": "node scripts/shot.mjs",
     "shot:admin": "node scripts/shot-admin.mjs",
     "shot:obs": "node scripts/shot-obs.mjs 800 1000",
@@ -26,5 +31,12 @@
     "msedge-tts": "^2.1.1",
     "playwright-core": "^1.65.0",
     "ws": "^8.22.1"
+  },
+  "devDependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "element-plus": "^2.14.10",
+    "vite": "^8.4.4",
+    "vue": "^3.5.48"
   }
 }
