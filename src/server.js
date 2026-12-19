@@ -274,13 +274,21 @@ export function startServer(manager, options = {}) {
       const info = await checkForUpdate();
       const asset = kind === 'portable' ? info.portable : info.installer;
       if (!asset) return sendJson(res, 404, { ok: false, error: '这个版本没有可下载的安装包' });
+      // 主源下不了（网络失败 / 非 200）时依次尝试另一边的镜像地址
+      const candidates = [asset, ...((info.mirrorAssets?.[kind] || []).filter((m) => m && m.url && m.url !== asset.url))];
+      let lastError = '';
+      for (const cand of candidates) {
       try {
-        const up = await fetch(asset.url, {
+        const up = await fetch(cand.url, {
           headers: { 'user-agent': `xhs-danmaku/${appVersion()} (update-download)` },
           redirect: 'follow',
           signal: AbortSignal.timeout(10 * 60 * 1000),
         });
-        if (!up.ok || !up.body) return sendJson(res, 502, { ok: false, error: `下载安装包失败（${up.status}）` });
+        if (!up.ok || !up.body) {
+          lastError = `下载安装包失败（${up.status}）`;
+          log('warn', 'update', `从 ${cand.url} 下载失败：HTTP ${up.status}`);
+          continue;
+        }
         const asciiName = /^[\x20-\x7e]+$/.test(asset.name)
           ? asset.name
           : kind === 'portable' ? 'xhs-danmaku-portable.zip' : 'xhs-danmaku-setup.exe';
@@ -300,11 +308,13 @@ export function startServer(manager, options = {}) {
         return;
       } catch (err) {
         const msg = err?.name === 'TimeoutError' ? '下载超时' : err?.message || String(err);
-        log('error', 'update', `下载安装包失败：${msg}`);
-        if (!res.headersSent) return sendJson(res, 502, { ok: false, error: `下载安装包失败：${msg}` });
-        try { res.end(); } catch { /* ignore */ }
-        return;
+        lastError = `下载安装包失败：${msg}`;
+        log('warn', 'update', `从 ${cand.url} 下载失败：${msg}`);
+        if (res.headersSent) { try { res.end(); } catch { /* ignore */ } return; }
       }
+      }
+      log('error', 'update', lastError || '下载安装包失败');
+      return sendJson(res, 502, { ok: false, error: lastError || '下载安装包失败' });
     }
 
     if (pathname === '/api/update/open' && method === 'POST') {

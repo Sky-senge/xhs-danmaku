@@ -51,7 +51,7 @@
 - **语音播报**：把弹幕念出来（Edge 神经网络音色，免费），声音从 OBS 浏览器源直接进直播
 - **桌面便携版**：打包成「小红书弹幕姬.exe」，自带 Node 运行时，不用装 Node，双击弹出独立控制台窗口，带自己的图标并已做代码签名（自签名证书）
 - **Windows 安装程序**：向导式 `.exe` 安装包，不需要管理员权限，默认装到当前用户的 `AppData\Local\Programs\小红书弹幕姬`，自动创建开始菜单 / 桌面快捷方式，可在「应用和功能」里卸载
-- **检查更新**：启动时自动检查 GitHub Releases 上的新版本，也可在「高级 → 关于与更新」手动检查、查看更新内容、一键下载安装包，有新版本时侧栏也会提示
+- **检查更新**：启动时自动检查 GitHub Releases 上的新版本，连不上 GitHub 时自动改用 Gitee 备用更新源；也可在「高级 → 关于与更新」手动检查、查看更新内容、一键下载安装包，有新版本时侧栏也会提示
 - **日志与排查**：按天记录到本地日志文件，控制台「调试与日志」页可查看、清空、一键下载日志包（zip，含诊断信息），方便把问题反馈给开发者
 
 ---
@@ -118,16 +118,18 @@ npm run mock
 
 ### 检查更新
 
-程序启动时会自动请求 GitHub Releases 的最新版本，有新版本时：
+程序启动时会同时请求 GitHub Releases 和 Gitee 备用源的最新版本（`gitee.com/fuSenQaQ/xhs-danmaku`），取版本较高的一个：
 
-- 侧栏底部会出现「发现新版本 vX.Y.Z」的小徽标（点它直接打开更新页）
-- 到「高级 → 关于与更新」可以看到新版本号、发布时间、更新说明，以及「下载安装包」「下载便携版」「打开发布页」按钮
+- GitHub 主源：`https://github.com/Sky-senge/xhs-danmaku/releases`
+- Gitee 备用源：`https://gitee.com/fuSenQaQ/xhs-danmaku/releases`（两个仓库内容同步，每版都上传相同的 exe / zip）
+- 哪边连不上就用另一边的结果；两边都连不上时显示失败原因，不影响弹幕功能
+- 有新版本时：侧栏底部出现「发现新版本 vX.Y.Z」小徽标（点它直接打开更新页）；「高级 → 关于与更新」显示新版本号、来源、发布时间、更新说明，以及「下载安装包」「下载便携版」「打开发布页」「Gitee 备用发布页」按钮
 - 也可以随时点侧栏的「检查更新」手动检查（结果 10 分钟内缓存）
 
 说明：
 
-- 下载由本地服务流式转发（`/api/update/asset?kind=installer|portable`），下载完运行安装程序即可，会自动覆盖旧版本并保留配置与日志
-- 更新源默认是 `https://api.github.com/repos/Sky-senge/xhs-danmaku/releases/latest`，国内网络可能访问不稳定；可通过环境变量 `XHS_UPDATE_FEED` 换成镜像地址（返回 GitHub Release 相同结构即可）
+- 下载由本地服务流式转发（`/api/update/asset?kind=installer|portable`）：先走主源，失败（网络错误或非 200）会自动换另一边的同一版本资源重试；下载完运行安装程序即可，会自动覆盖旧版本并保留配置与日志
+- 两个更新源地址可分别用环境变量 `XHS_UPDATE_FEED`（GitHub，可指向镜像，返回 GitHub Release 相同结构）和 `XHS_GITEE_FEED`（Gitee）覆盖
 - 不发版时检查结果就是「已是最新版本」；还没有任何 Release 时显示「暂无发布版本」
 
 ### 签名说明
@@ -496,7 +498,7 @@ node src/index.js --auto-start  # 启动即开始采集
 | GET | `/api/logs/download` | 下载诊断日志包（zip：日志 + diagnostics.json + README） |
 | POST | `/api/logs/clear` · `/api/client-log` | 清空日志 / 前端错误上报写入日志 |
 | POST | `/api/app/quit` | 退出程序（停采集、关服务） |
-| GET | `/api/update/check` | 检查 GitHub Releases 最新版本（`?force=1` 跳过 10 分钟缓存） |
+| GET | `/api/update/check` | 检查最新版本：GitHub 为主，失败自动改用 Gitee 备用源（`?force=1` 跳过 10 分钟缓存） |
 | GET | `/api/update/asset?kind=installer\|portable` | 下载最新版本的安装程序 / 便携版（服务端流式转发） |
 | POST | `/api/update/open` | 打开发布页（`{url}`，只允许本次 release 信息里出现过的地址） |
 | POST | `/api/tts/preview` | 合成一句试听（`{text}`） |
@@ -519,7 +521,7 @@ xhs-danmaku/
 │  ├─ tts.js              # 语音播报：Edge 合成、队列丢弃策略、音频缓存
 │  ├─ logger.js           # 文件日志：按天 JSON Lines、滚动切分、日志包、console 捕获
 │  ├─ zip.js              # 零依赖 zip 打包（日志包用）
-│  ├─ updater.js          # 检查更新：GitHub Releases、版本比较、10 分钟缓存
+│  ├─ updater.js          # 检查更新：GitHub 主源 + Gitee 备用源、版本比较、10 分钟缓存
 │  ├─ self.js             # 截住主播自己发出的评论（CDP 请求体解析）
 │  ├─ sources/
 │  │  ├─ index.js         # SourceManager：mock / xhs / app 切换、自动重连

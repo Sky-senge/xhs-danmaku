@@ -773,8 +773,8 @@ const updateStatusText = computed(() => {
   const u = updateInfo.value;
   if (updateChecking.value && !u) return '正在检查更新…';
   if (!u) return '点击「检查更新」看看有没有新版本';
-  if (u.status === 'available') return `发现新版本 v${u.latest}（当前 v${u.current}）`;
-  if (u.status === 'latest') return `已是最新版本（v${u.current}）`;
+  if (u.status === 'available') return `发现新版本 v${u.latest}（当前 v${u.current}）${u.sourceLabel ? ' · ' + u.sourceLabel : ''}`;
+  if (u.status === 'latest') return `已是最新版本（v${u.current}）${u.sourceLabel ? ' · ' + u.sourceLabel : ''}`;
   if (u.status === 'no-release') return '还没有发布正式版本';
   if (u.status === 'error') return u.error || '检查更新失败';
   return '';
@@ -825,6 +825,14 @@ async function openReleasePage() {
   const target = updateInfo.value?.htmlUrl || 'https://github.com/Sky-senge/xhs-danmaku/releases/latest';
   try {
     await api('/api/update/open', { method: 'POST', body: { url: target } });
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function openGiteeReleasePage() {
+  try {
+    await api('/api/update/open', { method: 'POST', body: { url: 'https://gitee.com/fuSenQaQ/xhs-danmaku/releases/latest' } });
   } catch (err) {
     toast(err.message, 'error');
   }
@@ -1266,9 +1274,9 @@ onBeforeUnmount(() => {
               <div class="card-title-row">
                 <h2>关于与更新</h2>
                 <el-tag v-if="updateInfo?.hasUpdate" size="small" round effect="dark" type="danger">有新版本</el-tag>
-                <el-tag v-else size="small" round effect="plain" type="info">v{{ state.version || '1.1.0' }}</el-tag>
+                <el-tag v-else size="small" round effect="plain" type="info">v{{ state.version || '1.1.1' }}</el-tag>
               </div>
-              <p class="hint">控制台启动时会自动检查一次 GitHub Releases 上的新版本，也可以随时手动检查。</p>
+              <p class="hint">控制台启动时会自动检查一次新版本（GitHub 为主，连不上 GitHub 时自动改用 Gitee 备用更新源），也可以随时手动检查。</p>
               <div class="update-status" :class="'is-' + (updateInfo?.status || 'idle')">
                 <el-icon v-if="updateChecking" class="is-loading"><Refresh /></el-icon>
                 <el-icon v-else-if="updateInfo?.hasUpdate"><Download /></el-icon>
@@ -1281,6 +1289,7 @@ onBeforeUnmount(() => {
                 <el-button v-if="updateInfo?.hasUpdate && updateInfo.installer" id="btnDownloadUpdate" size="small" type="primary" :icon="Download" @click="downloadUpdate('installer')">下载安装包</el-button>
                 <el-button v-if="updateInfo?.hasUpdate && updateInfo.portable" id="btnDownloadPortable" size="small" plain :icon="Download" @click="downloadUpdate('portable')">下载便携版</el-button>
                 <el-button id="btnOpenRelease" size="small" plain @click="openReleasePage">打开发布页</el-button>
+                <el-button id="btnOpenGitee" size="small" plain @click="openGiteeReleasePage">Gitee 备用发布页</el-button>
               </div>
               <div v-if="updateInfo?.hasUpdate && updateInfo?.notes" class="release-notes-wrap">
                 <div class="release-notes-title">
