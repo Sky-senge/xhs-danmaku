@@ -56,7 +56,7 @@ function normalizeRelease(rel, source) {
       size: Number(a.size) || 0,
       url: absUrl(a.browser_download_url || a.url || ''),
     }))
-    .filter((a) => a.name && a.url);
+    .filter((a) => a.name && a.url && !/\/archive\//i.test(a.url) && !/^source code/i.test(a.name));
   const installer = assets.find((a) => /setup.*\.exe$/i.test(a.name)) || null;
   const portable = assets.find((a) => /\.zip$/i.test(a.name)) || null;
   const fallbackPage =
@@ -117,8 +117,12 @@ async function fetchGitee(current) {
   if (!res.ok) throw new Error(`Gitee 更新服务返回 ${res.status}`);
   const rel = (await res.json()) || {};
   // Gitee 把发行版附件放在单独的 attach_files 接口里，需要再请求一次
-  let attachments = [];
-  if (rel.id) {
+  // 新版 Gitee API 的 releases 响应里已带附件（assets，含源码包，归一化时会过滤掉），
+  // 有就直接用；没有（旧接口）再单独查 attach_files
+  let attachments = (Array.isArray(rel.assets) ? rel.assets : []).filter(
+    (a) => a && typeof a === 'object' && (a.browser_download_url || a.url)
+  );
+  if (!attachments.length && rel.id) {
     try {
       const ares = await fetch(`${GITEE_API}/repos/${GITEE_REPO}/releases/${rel.id}/attach_files?per_page=100`, {
         headers: { 'user-agent': `xhs-danmaku/${current} (update-check)`, accept: 'application/json' },
