@@ -91,23 +91,23 @@ npm run mock
 
 ## 安装版与便携版
 
-不想装 Node，直接用打包好的 Windows 版本。两种分发形式内容一样：
+不想装 Node，直接用打包好的 Windows 版本。两种分发形式内容一样。下载地址：[GitHub Releases](https://github.com/Sky-senge/xhs-danmaku/releases) · [Gitee 备用源](https://gitee.com/fuSenQaQ/xhs-danmaku/releases)（两个仓库内容同步，国内访问 Gitee 更稳）。
 
 ### 安装程序（推荐）
 
-运行 `dist/xhs-danmaku-1.1.0-setup-x64.exe`，按向导一步步装即可：
+运行 `dist/xhs-danmaku-1.1.1-setup-x64.exe`，按向导一步步装即可：
 
 - 默认装到当前用户的 `%LOCALAPPDATA%\Programs\小红书弹幕姬`，**不需要管理员权限**，也可以在选择目录页改成别的位置
 - 自动创建开始菜单快捷方式，安装时可选「创建桌面快捷方式」；装完可以直接勾选「立即运行」
 - 卸载：Windows「设置 → 应用」里卸载「小红书弹幕姬」，或者开始菜单里的「卸载 小红书弹幕姬」
 - 卸载只删除程序文件，**不会动你的配置和日志**（它们一直保存在 `%APPDATA%\xhs-danmaku\data`）
-- 静默安装（给脚本或批量部署用）：`xhs-danmaku-1.1.0-setup-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER`
+- 静默安装（给脚本或批量部署用）：`xhs-danmaku-1.1.1-setup-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER`
 
 装好后启动方式和下面便携版一样：运行「小红书弹幕姬」，几秒后弹出独立控制台窗口（Edge 应用模式），地址 `http://127.0.0.1:8787/admin`（端口被占用会自动换成 8788…）。关掉窗口程序仍在后台采集；想彻底退出，点控制台左下角「退出程序」。再点一次图标不会重复启动服务，只会重新打开控制台窗口。
 
 ### 便携版
 
-1. 解压 `dist/xhs-danmaku-1.1.0-windows-x64.zip`（**解压整个文件夹**）
+1. 解压 `dist/xhs-danmaku-1.1.1-windows-x64.zip`（**解压整个文件夹**）
 2. 双击文件夹里的 `小红书弹幕姬.exe`
 3. 等几秒会自动弹出一个独立窗口（Edge 应用模式），那就是控制台
 4. 关掉窗口程序仍在后台继续采集；想彻底退出，点控制台左下角「退出程序」（会停掉采集、断开浏览器源、结束本地服务并关闭窗口）
