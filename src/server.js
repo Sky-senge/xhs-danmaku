@@ -200,6 +200,7 @@ export function startServer(manager, options = {}) {
   tts.configure(cfg.tts);
   bus.on('event', (event) => tts.feed(event));
   tts.on('speak', (item) => broadcast({ type: 'speak', data: item }));
+  tts.on('log', ({ level, message, extra }) => log(level, 'tts', message, extra));
   tts.on('error', ({ message }) => {
     bus.logRaw({ dir: 'tts-error', text: message });
   });

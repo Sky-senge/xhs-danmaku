@@ -22,8 +22,9 @@ export function consumeFrame(ctx, text, url, relevant = true, isEcho = null) {
 
   const out = decodeFrame(text);
   if (out.events.length === 0 && out.unknownTypes.length === 0) {
-    // 只把异常/未知帧记账，避免日志被心跳刷满
-    if (out.notes.length) bus.logRaw({ dir: 'ws-frame-note', url, notes: out.notes });
+    // 心跳/空帧（t 不是 4）是正常流量，每秒一条，记进日志只会把有用信息淹掉；只留真正的异常
+    const notes = out.notes.filter((n) => !/^t=\d+（非业务帧）$/.test(n));
+    if (notes.length) bus.logRaw({ dir: 'ws-frame-note', url, notes });
     return;
   }
 

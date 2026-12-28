@@ -1274,7 +1274,7 @@ onBeforeUnmount(() => {
               <div class="card-title-row">
                 <h2>关于与更新</h2>
                 <el-tag v-if="updateInfo?.hasUpdate" size="small" round effect="dark" type="danger">有新版本</el-tag>
-                <el-tag v-else size="small" round effect="plain" type="info">v{{ state.version || '1.1.1' }}</el-tag>
+        <el-tag v-else size="small" round effect="plain" type="info">v{{ state.version || '1.1.2' }}</el-tag>
               </div>
               <p class="hint">控制台启动时会自动检查一次新版本（GitHub 为主，连不上 GitHub 时自动改用 Gitee 备用更新源），也可以随时手动检查。</p>
               <div class="update-status" :class="'is-' + (updateInfo?.status || 'idle')">

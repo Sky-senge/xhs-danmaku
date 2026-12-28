@@ -46,6 +46,12 @@ const AUDIO_TTL_MS = 120 * 1000;
 const CACHE_LIMIT = 40;
 /** 24kHz / 48kbit 单声道 mp3 ≈ 6000 字节/秒 */
 const BYTES_PER_SECOND = 6000;
+/**
+ * Edge 的朗读接口偶尔会在合成中途把连接掐掉（约 2.5~3 秒、没有 turn.end）。
+ * 这是服务端偶发故障，重开连接重试通常就能成功；以前失败一次就直接丢掉这条弹幕。
+ */
+const SYNTH_ATTEMPTS = 3;
+const SYNTH_RETRY_DELAY_MS = [300, 900];
 
 const URL_RE = /(https?:\/\/|www\.)\S+/gi;
 const AT_RE = /@[^\s,，。！!？?]{1,20}/g;
@@ -87,6 +93,7 @@ class Tts extends EventEmitter {
       spoken: 0,
       skipped: 0,
       failed: 0,
+      retried: 0,
       played: 0,
       blocked: 0,
       lastError: '',
@@ -99,15 +106,22 @@ class Tts extends EventEmitter {
   configure(next) {
     const wasEnabled = this.cfg.enabled;
     this.cfg = { ...DEFAULTS, ...(next || {}) };
-    if (this._key() !== this.engineKey) {
-      try {
-        this.engine?.close();
-      } catch {
-        /* 忽略 */
-      }
-      this.engine = null;
-    }
+    if (this._key() !== this.engineKey) this._resetEngine();
     if (wasEnabled && !this.cfg.enabled) this.queue = [];
+  }
+
+  _resetEngine() {
+    try {
+      this.engine?.close();
+    } catch {
+      /* 忽略 */
+    }
+    this.engine = null;
+    this.engineKey = '';
+  }
+
+  _log(level, message, extra) {
+    this.emit('log', { level, message, extra });
   }
 
   _key() {
@@ -140,8 +154,9 @@ class Tts extends EventEmitter {
     // 表现出来就是「只念前面几条，后面全不念了」。宁可跳过，也别越滚越晚。
     const cap = Math.max(1, Number(this.cfg.maxQueue) || 5);
     while (this.queue.length >= cap) {
-      this.queue.shift();
+      const dropped = this.queue.shift();
       this.stats.skipped += 1;
+      this._log('warn', '播报队列已满，丢弃较早的一条弹幕', { id: dropped?.id, text: dropped?.text });
       this.emit('skip', { event, queue: this.queue.length });
     }
 
@@ -200,17 +215,62 @@ class Tts extends EventEmitter {
         const item = this.queue.shift();
         const started = Date.now();
         let buf = null;
-        try {
-          buf = await this._synth(item.text);
-        } catch (err) {
+        let attempts = 0;
+        let lastErr = null;
+        for (let attempt = 1; attempt <= SYNTH_ATTEMPTS; attempt++) {
+          attempts = attempt;
+          try {
+            buf = await this._synth(item.text);
+            lastErr = null;
+            break;
+          } catch (err) {
+            lastErr = err;
+            // 断流后旧连接可能已经半死，丢掉它，下一次重试时重新建连
+            this._resetEngine();
+            const msg = String(err?.message || err);
+            if (attempt < SYNTH_ATTEMPTS) {
+              this.stats.retried += 1;
+              this._log('warn', `语音合成中断，准备重试（第 ${attempt} 次失败）`, {
+                id: item.id,
+                text: item.text,
+                error: msg,
+              });
+              await sleep(SYNTH_RETRY_DELAY_MS[attempt - 1] ?? 1000);
+            }
+          }
+        }
+        if (buf == null) {
+          const msg = String(lastErr?.message || lastErr || '合成失败');
           this.stats.failed += 1;
-          this.stats.lastError = String(err?.message || err);
-          this.emit('error', { message: this.stats.lastError });
+          this.stats.lastError = msg;
+          this.stats.lastAt = Date.now();
+          this._log('error', `语音合成失败，已跳过这条弹幕（共尝试 ${attempts} 次）`, {
+            id: item.id,
+            text: item.text,
+            attempts,
+            error: msg,
+          });
+          this.emit('error', { message: msg });
           continue;
+        }
+        if (attempts > 1) {
+          this._log('info', `语音合成重试成功（第 ${attempts} 次尝试）`, {
+            id: item.id,
+            text: item.text,
+            attempts,
+            ms: Date.now() - started,
+          });
         }
         this._remember(item.id, buf);
         this.stats.spoken += 1;
         this.stats.lastAt = Date.now();
+        this._log('info', '语音合成成功', {
+          id: item.id,
+          text: item.text,
+          attempts,
+          bytes: buf.length,
+          ms: Date.now() - started,
+        });
 
         this.emit('speak', {
           id: item.id,
@@ -258,15 +318,18 @@ class Tts extends EventEmitter {
   async _synth(text) {
     const key = `${this.cfg.voice}|${this.cfg.rate}|${this.cfg.volume}`;
     if (!this.engine || this.engineKey !== key) {
-      if (this.engine) {
+      this._resetEngine();
+      const engine = new MsEdgeTTS({ connectionTimeoutMs: 10000, synthesisTimeoutMs: 15000 });
+      try {
+        await engine.setMetadata(this.cfg.voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+      } catch (err) {
         try {
-          this.engine.close();
+          engine.close();
         } catch {
           /* 忽略 */
         }
+        throw err;
       }
-      const engine = new MsEdgeTTS({ connectionTimeoutMs: 10000, synthesisTimeoutMs: 15000 });
-      await engine.setMetadata(this.cfg.voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
       engine.voiceName = this.cfg.voice;
       this.engine = engine;
       this.engineKey = key;
@@ -293,12 +356,7 @@ class Tts extends EventEmitter {
   }
 
   close() {
-    try {
-      this.engine?.close();
-    } catch {
-      /* 忽略 */
-    }
-    this.engine = null;
+    this._resetEngine();
   }
 }
 
